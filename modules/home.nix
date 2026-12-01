@@ -360,4 +360,17 @@
 
   home.file."Library/Application Support/com.mitchellh.ghostty/config.ghostty".source =
     ../configs/ghostty;
+
+  # ── SSH public keys ───────────────────────────────────────────────────────────
+  # Public keys only (private keys live in Bitwarden). Used by IdentityFile with
+  # IdentitiesOnly so ssh offers exactly one key from the agent.
+  home.file.".ssh/johan@strutserver.pub".text = ''
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInO/K8gh5XrGBZJuJAHyQaKZ+HeD2FsvMnh2qtOCVLE
+  '';
+  home.file.".ssh/ansible.pub".text = ''
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHdS7th7rmS5wUhTTRWdp3SaZ/69NrnQHuhPi9Wwc/pz
+  '';
+  home.file.".ssh/github.pub".text = ''
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK+XphwAOB6mINzUM2AX7Zir9dxNAmFz5bW42vyyiIlw
+  '';
 }
