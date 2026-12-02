@@ -13,6 +13,7 @@ _:
     casks = [
       "bitwarden" # direct download — required for SSH agent (App Store version is sandboxed)
       "hyperkey"
+      "antigravity-cli"
       "bruno"
       "claude-code"
       "dropbox"
