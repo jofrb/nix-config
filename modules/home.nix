@@ -5,6 +5,9 @@
   ...
 }:
 
+let
+  githubPubKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK+XphwAOB6mINzUM2AX7Zir9dxNAmFz5bW42vyyiIlw";
+in
 {
   home.stateVersion = "25.05";
   home.username = "froeb";
@@ -273,13 +276,23 @@
   # ── git ───────────────────────────────────────────────────────────────────────
   programs.git = {
     enable = true;
+    signing = {
+      format = "ssh";
+      key = "${config.home.homeDirectory}/.ssh/github.pub";
+      signByDefault = true;
+      allowedSigners = ''
+        johan@froeb.se namespaces="git" ${githubPubKey}
+      '';
+    };
     settings = {
       user.name = "Johan Fröb";
       user.email = "johan@froeb.se";
       pull.rebase = true;
       push.autoSetupRemote = true;
+      fetch.prune = true;
       merge.conflictstyle = "diff3";
       diff.colorMoved = "default";
+      diff.algorithm = "histogram";
       init.defaultBranch = "main";
       core.editor = "vim";
     };
@@ -294,13 +307,13 @@
         ForwardAgent = false;
         AddKeysToAgent = "no";
         Compression = false;
-        ServerAliveInterval = 0;
+        ServerAliveInterval = 60;
         ServerAliveCountMax = 3;
         HashKnownHosts = false;
         UserKnownHostsFile = "~/.ssh/known_hosts";
-        ControlMaster = "no";
-        ControlPath = "~/.ssh/master-%r@%n:%p";
-        ControlPersist = "no";
+        ControlMaster = "auto";
+        ControlPath = "~/.ssh/cm-%C";
+        ControlPersist = "20m";
       };
       strutserver = {
         HostName = "192.168.88.6";
@@ -360,4 +373,15 @@
 
   home.file."Library/Application Support/com.mitchellh.ghostty/config.ghostty".source =
     ../configs/ghostty;
+
+  # ── SSH public keys ───────────────────────────────────────────────────────────
+  # Public keys only (private keys live in Bitwarden). Used by IdentityFile with
+  # IdentitiesOnly so ssh offers exactly one key from the agent.
+  home.file.".ssh/johan@strutserver.pub".text = ''
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInO/K8gh5XrGBZJuJAHyQaKZ+HeD2FsvMnh2qtOCVLE
+  '';
+  home.file.".ssh/ansible.pub".text = ''
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHdS7th7rmS5wUhTTRWdp3SaZ/69NrnQHuhPi9Wwc/pz
+  '';
+  home.file.".ssh/github.pub".text = "${githubPubKey}\n";
 }
