@@ -12,9 +12,10 @@
 - [ ] Zsh startup time: `brew shellenv` and `lsof -U | awk` run on every shell; use a fixed socket path or cache; measure with `zprof`
 - [ ] Add `checks` / `devShells` outputs to the flake: devShell with `statix`, `deadnix`, `nixfmt` and `git-hooks.nix` so local checks match CI
 - [ ] GC/optimise despite `nix.enable = false`: `launchd.daemons.nix-gc` running `nix-collect-garbage --delete-older-than 14d` weekly, plus `nix store optimise` (or `auto-optimise-store` in `/etc/nix/nix.custom.conf`)
-- [ ] git: `fetch.prune = true`
-- [ ] git: `diff.algorithm = "histogram"`
-- [ ] git: SSH commit signing (`gpg.format = "ssh"`, `signing.signByDefault`, add the key to GitHub as a signing key)
+- [x] git: `fetch.prune = true`
+- [x] git: `diff.algorithm = "histogram"`
+- [x] git: SSH commit signing (`gpg.format = "ssh"`, `signing.signByDefault`, `allowedSigners`, plus Netlight remote override in `modules/netlight.nix`)
+- [ ] git: register `~/.ssh/github.pub` as a signing key on GitHub, and confirm/tighten the Netlight GitLab remote URL pattern in `modules/netlight.nix` (and register `~/.ssh/netlight-gitlab.pub` as a signing key on GitLab)
 - [ ] `home.sessionVariables`: `EDITOR`, `PAGER`, `BAT_THEME`, `MANPAGER`
 - [ ] `xdg.enable = true` (see notes below)
 - [ ] Split `home.nix` into `modules/home/*.nix` (start with starship + tmux; only when it starts to hurt)
