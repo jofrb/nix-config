@@ -5,6 +5,9 @@
   ...
 }:
 
+let
+  githubPubKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK+XphwAOB6mINzUM2AX7Zir9dxNAmFz5bW42vyyiIlw";
+in
 {
   home.stateVersion = "25.05";
   home.username = "froeb";
@@ -273,13 +276,23 @@
   # ── git ───────────────────────────────────────────────────────────────────────
   programs.git = {
     enable = true;
+    signing = {
+      format = "ssh";
+      key = "${config.home.homeDirectory}/.ssh/github.pub";
+      signByDefault = true;
+      allowedSigners = ''
+        johan@froeb.se namespaces="git" ${githubPubKey}
+      '';
+    };
     settings = {
       user.name = "Johan Fröb";
       user.email = "johan@froeb.se";
       pull.rebase = true;
       push.autoSetupRemote = true;
+      fetch.prune = true;
       merge.conflictstyle = "diff3";
       diff.colorMoved = "default";
+      diff.algorithm = "histogram";
       init.defaultBranch = "main";
       core.editor = "vim";
     };
@@ -370,7 +383,5 @@
   home.file.".ssh/ansible.pub".text = ''
     ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHdS7th7rmS5wUhTTRWdp3SaZ/69NrnQHuhPi9Wwc/pz
   '';
-  home.file.".ssh/github.pub".text = ''
-    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK+XphwAOB6mINzUM2AX7Zir9dxNAmFz5bW42vyyiIlw
-  '';
+  home.file.".ssh/github.pub".text = "${githubPubKey}\n";
 }
