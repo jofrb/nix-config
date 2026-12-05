@@ -1,0 +1,76 @@
+name: Update flake.lock
+
+on:
+  schedule:
+    # Weekly on Monday at 07:00 UTC (08:00 CET / 09:00 CEST)
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-flake-lock
+  cancel-in-progress: false
+
+jobs:
+  update-flake-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check FLAKE_UPDATE_TOKEN validity and expiration
+        id: check-token
+        env:
+          TOKEN: ${{ secrets.FLAKE_UPDATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${TOKEN:-}" ]]; then
+            echo "::error::FLAKE_UPDATE_TOKEN secret is not set. Create a fine-grained PAT (Contents + Pull requests: Read and write) and save it as repo secret FLAKE_UPDATE_TOKEN."
+            exit 1
+          fi
+
+          headers=$(curl -sS -D - -o /dev/null \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/rate_limit)
+
+          status=$(awk 'NR==1 {print $2}' <<< "$headers" | tr -d '\r')
+          if [[ "$status" != "200" ]]; then
+            echo "::error::FLAKE_UPDATE_TOKEN check failed (HTTP $status) — token may be expired or revoked. Rotate it in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          expiry=$(awk -F': ' 'tolower($1)=="github-authentication-token-expiration" {print $2}' <<< "$headers" | tr -d '\r')
+          if [[ -n "$expiry" ]]; then
+            expiry_epoch=$(date -d "$expiry" +%s)
+            now_epoch=$(date +%s)
+            days_left=$(( (expiry_epoch - now_epoch) / 86400 ))
+            echo "FLAKE_UPDATE_TOKEN expires in ${days_left} days (${expiry})."
+            if (( days_left <= 30 )); then
+              echo "::warning::FLAKE_UPDATE_TOKEN expires in ${days_left} days (${expiry}). Rotate it soon!"
+              {
+                echo "warning<<EOF"
+                echo "> [!WARNING]"
+                echo "> \`FLAKE_UPDATE_TOKEN\` expires in **${days_left} days** (${expiry}). Rotate it in **Settings → Secrets and variables → Actions**."
+                echo ""
+                echo "EOF"
+              } >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - uses: DeterminateSystems/update-flake-lock@da03c0f078bc4b2c37ee4f7e072d34bf8f188bb3 # v29
+        with:
+          token: ${{ secrets.FLAKE_UPDATE_TOKEN }}
+          commit-msg: "chore(flake): update flake.lock"
+          pr-title: "chore(flake): update flake.lock"
+          pr-body: |
+            ${{ steps.check-token.outputs.warning }}Automated flake input updates by [update-flake-lock](https://github.com/DeterminateSystems/update-flake-lock).
+
+            ```
+            {{ env.GIT_COMMIT_MESSAGE }}
+            ```
