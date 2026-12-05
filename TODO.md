@@ -2,7 +2,7 @@
 
 - [x] `programs.zoxide`
 - [ ] `programs.neovim` with `defaultEditor = true`
-- [ ] `programs.ssh`: `ControlMaster auto` + `ControlPersist 10m` (everything is currently off)
+- [x] `programs.ssh`: `ControlMaster auto` + `ControlPersist 20m`
 - [ ] `sops-nix` or `agenix` for secrets (strutserver IP/user are plaintext in `home.nix`; low value, good exercise)
 - [ ] `nix-homebrew`: declarative Homebrew install with pinned taps (removes brew assumption from `bootstrap.sh`)
 - [ ] `networking.hostName` / `computerName` in `system.nix`
