@@ -75,9 +75,9 @@ show_nix() {
   cat <<'EOF'
 ======================== Nix ========================
 Project commands:
-  nrs          → (script) nix build .../darwinConfigurations.<profile>.system, then
-                 sudo <out>/activate directly (profile from
-                 ~/.config/nix-darwin-profile, default: base)
+  nrs          → (script) nix build .../darwinConfigurations.<profile>.system,
+                 update /nix/var/nix/profiles/system, then sudo <out>/activate
+                 directly (profile from ~/.config/nix-darwin-profile, default: base)
   nfmt         → (alias) nix fmt (formats the flake using nixfmt-tree)
   nlint        → (alias) statix check && deadnix  (lint)
 
