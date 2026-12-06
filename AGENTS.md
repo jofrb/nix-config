@@ -4,8 +4,8 @@ nix-darwin + home-manager flake. Profile name is read from `~/.config/nix-darwin
 
 ## Workflow
 
-- Keep `~/.config/nix-config` clean on `main`. Do feature work in a sibling git worktree under `~/.config/nix-config-worktrees/<slug>` (e.g. `wt add feat/foo` or `git worktree add -b feat/foo ~/.config/nix-config-worktrees/feat-foo main`) so parallel sessions don't collide.
-- Remove merged worktrees (`wt rm` or `git worktree remove ...`) after PR merge.
+- Keep `~/.config/nix-config` clean on `main`. Do feature work in a sibling git worktree under `~/.config/nix-config-worktrees/<slug>` (e.g. `flow start feat/foo`, `flow add feat/foo`, or `git worktree add -b feat/foo ~/.config/nix-config-worktrees/feat-foo main`) so parallel sessions don't collide.
+- Remove merged worktrees (`flow done -D` after squash merges, or `flow done` / `git worktree remove ...`) after PR merge.
 - Rebuild/activate with `scripts/nrs` (not `darwin-rebuild switch`; see the comment in the script for why). `nrs`, `nfmt`, and `nlint` automatically target the current worktree when run inside one, falling back to `~/.config/nix-config`.
 - Never commit to `main`. Branch, push, open a PR; CI gates on the `ci-ok` job.
 - Write custom conventional commit messages (`fix(scope):`, `chore:`, `feat(scope):`, `ci:`, `docs:`) with a concise body explaining what changed and why.

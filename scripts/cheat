@@ -30,11 +30,13 @@ Aliases:
   ga / gaa     → git add [paths] / git add .
   gcmsg "m"    → git commit -m "m"
 
-Worktrees (sibling <repo>-worktrees/ dir):
-  wt add <br> [base] → create/open worktree and cd into it
-  wt cd [name]       → cd to worktree (or main checkout if omitted)
-  wt rm [name]       → remove worktree (or current) + delete branch if merged
-  wt ls / wt prune   → list worktrees / prune stale metadata
+Workflow (flow, sibling <repo>-worktrees/ dir):
+  flow next [focus]       → AI triage of what's next (cross-referenced with git)
+  flow start <br> [prompt]→ create/open worktree in stacked tmux (agy + shell)
+  flow done [-D] [name]   → remove worktree + delete branch (-D for squash-merged)
+  flow add <br> [base]    → create/open worktree and cd into it (no tmux)
+  flow cd [name]          → cd to worktree (or main checkout if omitted)
+  flow ls / flow prune    → list worktrees / prune stale metadata
 
 EOF
 }
