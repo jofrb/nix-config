@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# flow-start: create/open a git worktree and launch a stacked tmux workspace
+# with Antigravity CLI (`agy`) on top and an interactive shell on the bottom.
+#
+# Usage: flow start [-b <base>] <branch> [initial agy prompt...]
+set -euo pipefail
+
+usage() {
+  echo "Usage: flow start [-b <base>] <branch> [initial agy prompt...]" >&2
+  exit 1
+}
+
+base=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -b|--base)
+      [[ $# -ge 2 ]] || usage
+      base="$2"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      echo "flow start: unknown option '$1'" >&2
+      usage
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+[[ $# -ge 1 ]] || usage
+branch="$1"
+shift
+prompt="$*"
+
+if ! command -v tmux >/dev/null 2>&1; then
+  echo "flow start: 'tmux' not found in PATH" >&2
+  exit 1
+fi
+
+common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
+  echo "flow start: not inside a git repository" >&2
+  exit 1
+}
+main_root="${common_dir%/.git}"
+repo_name=$(basename "$main_root")
+wt_base="${main_root}-worktrees"
+slug="${branch//\//-}"
+wt_path="$wt_base/$slug"
+
+# Create the worktree if it does not already exist.
+if [[ ! -d "$wt_path" ]]; then
+  mkdir -p "$wt_base"
+  if git show-ref --verify --quiet "refs/heads/$branch"; then
+    git worktree add "$wt_path" "$branch"
+  else
+    if [[ -z "$base" ]]; then
+      if git show-ref --verify --quiet refs/heads/main; then
+        base="main"
+      elif git show-ref --verify --quiet refs/heads/master; then
+        base="master"
+      else
+        base="HEAD"
+      fi
+    fi
+    git worktree add -b "$branch" "$wt_path" "$base"
+  fi
+fi
+
+# Sanitize names for tmux target syntax ('.' and ':' are delimiters).
+win_name="${slug//[.:]/-}"
+sess_name="${repo_name//[.:]/-}-${win_name}"
+
+if [[ -n "$prompt" ]]; then
+  agy_cmd="agy -i $(printf '%q' "$prompt")"
+else
+  agy_cmd="agy"
+fi
+
+setup_panes() {
+  local top_pane="$1"
+  tmux split-window -v -l 30% -t "$top_pane" -c "$wt_path"
+  tmux send-keys -t "$top_pane" "$agy_cmd" C-m
+  tmux select-pane -t "$top_pane"
+}
+
+if [[ -n "${TMUX:-}" ]]; then
+  # Inside tmux: switch to existing window if present, else create a new one.
+  if tmux list-windows -F '#{window_name}' | grep -Fxq "$win_name"; then
+    tmux select-window -t "=$win_name"
+  else
+    top_pane=$(tmux new-window -P -F '#{pane_id}' -n "$win_name" -c "$wt_path")
+    setup_panes "$top_pane"
+  fi
+else
+  # Outside tmux: attach to existing session if present, else create and attach.
+  if ! tmux has-session -t "=$sess_name" 2>/dev/null; then
+    top_pane=$(tmux new-session -d -P -F '#{pane_id}' -s "$sess_name" -n "$win_name" -c "$wt_path")
+    setup_panes "$top_pane"
+  fi
+  exec tmux attach-session -t "=$sess_name"
+fi
