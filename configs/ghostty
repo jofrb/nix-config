@@ -8,3 +8,4 @@ window-padding-y = 8
 macos-titlebar-style = hidden
 
 shell-integration = zsh
+shell-integration-features = cursor,title,ssh-terminfo
