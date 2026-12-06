@@ -30,6 +30,12 @@ Aliases:
   ga / gaa     → git add [paths] / git add .
   gcmsg "m"    → git commit -m "m"
 
+Worktrees (sibling <repo>-worktrees/ dir):
+  wt add <br> [base] → create/open worktree and cd into it
+  wt cd [name]       → cd to worktree (or main checkout if omitted)
+  wt rm [name]       → remove worktree (or current) + delete branch if merged
+  wt ls / wt prune   → list worktrees / prune stale metadata
+
 EOF
 }
 
@@ -75,11 +81,11 @@ show_nix() {
   cat <<'EOF'
 ======================== Nix ========================
 Project commands:
-  nrs          → (script) nix build .../darwinConfigurations.<profile>.system,
+  nrs [dir]    → (script) nix build .../darwinConfigurations.<profile>.system,
                  update /nix/var/nix/profiles/system, then sudo <out>/activate
-                 directly (profile from ~/.config/nix-darwin-profile, default: base)
-  nfmt         → (alias) nix fmt (formats the flake using nixfmt-tree)
-  nlint        → (alias) statix check && deadnix  (lint)
+                 directly (targets current worktree if inside one, else ~/.config/nix-config)
+  nfmt         → (fn) nix fmt on current worktree or ~/.config/nix-config
+  nlint        → (fn) statix check && deadnix on current worktree or ~/.config/nix-config
 
 Notes:
   - Formatter: nixfmt-tree via flake formatter
