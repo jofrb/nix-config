@@ -6,7 +6,7 @@
 - [ ] `sops-nix` or `agenix` for secrets (strutserver IP/user are plaintext in `home.nix`; low value, good exercise)
 - [ ] `nix-homebrew`: declarative Homebrew install with pinned taps (removes brew assumption from `bootstrap.sh`)
 - [ ] `networking.hostName` / `computerName` in `system.nix`
-- [ ] Scheduled workflow using `DeterminateSystems/update-flake-lock` (Dependabot only covers Actions, not `flake.lock`)
+- [x] Scheduled workflow using `DeterminateSystems/update-flake-lock` (Dependabot only covers Actions, not `flake.lock`)
 - [ ] More `nix flake init -t` templates next to `templates/dev-shell` (python/uv, node, rust)
 - [ ] Generate ghostty config from Nix and share colours with starship/tmux/bat (`stylix` or a Catppuccin flag)
 - [ ] Zsh startup time: `brew shellenv` and `lsof -U | awk` run on every shell; use a fixed socket path or cache; measure with `zprof`
@@ -15,7 +15,8 @@
 - [x] git: `fetch.prune = true`
 - [x] git: `diff.algorithm = "histogram"`
 - [x] git: SSH commit signing (`gpg.format = "ssh"`, `signing.signByDefault`, `allowedSigners`, plus Netlight remote override in `modules/netlight.nix`)
-- [ ] git: register `~/.ssh/github.pub` as a signing key on GitHub, and confirm/tighten the Netlight GitLab remote URL pattern in `modules/netlight.nix` (and register `~/.ssh/netlight-gitlab.pub` as a signing key on GitLab)
+- [x] git: register `~/.ssh/github.pub` as a signing key on GitHub
+- [ ] git: confirm/tighten the Netlight GitLab remote URL pattern in `modules/netlight.nix` (and register `~/.ssh/netlight-gitlab.pub` as a signing key on GitLab)
 - [ ] `home.sessionVariables`: `EDITOR`, `PAGER`, `BAT_THEME`, `MANPAGER`
 - [ ] `xdg.enable = true` (see notes below)
 - [ ] Split `home.nix` into `modules/home/*.nix` (start with starship + tmux; only when it starts to hurt)
