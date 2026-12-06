@@ -107,6 +107,28 @@ in
           command nix "$@"
         fi
       }
+
+      # macOS Screen Time Downtime engages LockoutUI on com.apple.SecurityAgent,
+      # hiding the Touch ID dialog even though the sensor still accepts input.
+      # Print a stderr hint whenever sudo is about to prompt for authentication.
+      sudo() {
+        if [[ -z "$SSH_CONNECTION" ]]; then
+          case "$1" in
+            ""|-h|--help|-V|--version|-n|--non-interactive|-K|--remove-timestamp) ;;
+            -k|--reset-timestamp)
+              if [[ $# -gt 1 ]]; then
+                print -P "%F{yellow}Waiting for Touch ID...%f" >&2
+              fi
+              ;;
+            *)
+              if ! command sudo -n true 2>/dev/null; then
+                print -P "%F{yellow}Waiting for Touch ID...%f" >&2
+              fi
+              ;;
+          esac
+        fi
+        command sudo "$@"
+      }
     '';
   };
 
