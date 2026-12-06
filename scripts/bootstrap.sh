@@ -79,10 +79,12 @@ log "Using profile: $PROFILE"
 # ── 5. First nix-darwin activation ────────────────────────────────────────────
 # `darwin-rebuild switch`'s nested per-user home-manager activation silently
 # no-ops on this macOS version (see scripts/nrs).
-# Build then activate directly instead.
+# Build, register the system profile generation, then activate directly instead.
 log "Building darwinConfigurations.$PROFILE..."
 OUT=$(nix build --no-link --print-out-paths --refresh "$REPO_DIR#darwinConfigurations.$PROFILE.system")
 log "Activating..."
+NIX_ENV=$(command -v nix-env)
+sudo -H env NIX_REMOTE=daemon "$NIX_ENV" -p /nix/var/nix/profiles/system --set "$OUT"
 sudo "$OUT/activate"
 
 log "Done."
