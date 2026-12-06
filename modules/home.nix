@@ -57,8 +57,6 @@ in
     };
 
     shellAliases = {
-      nfmt = "nix fmt ~/.config/nix-config";
-      nlint = "statix check ~/.config/nix-config && deadnix ~/.config/nix-config";
       t = "tmux";
       ta = "tmux attach || tmux new -s main";
       tn = "tmux new -s";
@@ -128,6 +126,114 @@ in
           esac
         fi
         command sudo "$@"
+      }
+
+      # Resolve the active nix-config worktree if inside one, else ~/.config/nix-config.
+      _nix_config_dir() {
+        local default_dir="$HOME/.config/nix-config"
+        local common_dir
+        if common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) \
+          && [[ "$common_dir" == "$default_dir/.git" ]]; then
+          git rev-parse --show-toplevel
+        else
+          print -r -- "$default_dir"
+        fi
+      }
+
+      nfmt() {
+        (cd "$(_nix_config_dir)" && nix fmt "$@")
+      }
+
+      nlint() {
+        local dir
+        dir=$(_nix_config_dir)
+        statix check "$dir" && deadnix "$dir"
+      }
+
+      # Git worktree helper: keeps worktrees in a sibling `<repo>-worktrees/` directory.
+      # Usage:
+      #   wt add <branch> [base]  create/open worktree and cd into it
+      #   wt cd [name]            cd to a worktree (or main checkout if omitted)
+      #   wt rm [name]            remove a worktree (or current worktree) and prune branch if merged
+      #   wt ls                   list worktrees
+      #   wt prune                prune stale worktree metadata
+      wt() {
+        local cmd="''${1:-ls}"
+        shift 2>/dev/null || true
+
+        local common_dir
+        common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
+          print -u2 "wt: not inside a git repository"
+          return 1
+        }
+        local main_root="''${common_dir%/.git}"
+        local wt_base="''${main_root}-worktrees"
+
+        case "$cmd" in
+          add)
+            local branch="$1"
+            if [[ -z "$branch" ]]; then
+              print -u2 "Usage: wt add <branch> [base]"
+              return 1
+            fi
+            local slug="''${branch//\//-}"
+            local wt_path="$wt_base/$slug"
+            mkdir -p "$wt_base"
+            if git show-ref --verify --quiet "refs/heads/$branch"; then
+              git worktree add "$wt_path" "$branch" && cd "$wt_path"
+            else
+              local base="$2"
+              if [[ -z "$base" ]]; then
+                if git show-ref --verify --quiet refs/heads/main; then
+                  base="main"
+                else
+                  base="HEAD"
+                fi
+              fi
+              git worktree add -b "$branch" "$wt_path" "$base" && cd "$wt_path"
+            fi
+            ;;
+          cd)
+            local name="$1"
+            if [[ -z "$name" || "$name" == "main" ]]; then
+              cd "$main_root"
+            else
+              cd "$wt_base/''${name//\//-}"
+            fi
+            ;;
+          rm)
+            local name="$1"
+            local wt_path branch toplevel
+            if [[ -z "$name" ]]; then
+              toplevel=$(git rev-parse --show-toplevel)
+              if [[ "$toplevel" == "$main_root" ]]; then
+                print -u2 "wt rm: refusing to remove main worktree (pass a worktree name)"
+                return 1
+              fi
+              wt_path="$toplevel"
+            else
+              wt_path="$wt_base/''${name//\//-}"
+            fi
+            branch=$(git -C "$wt_path" branch --show-current 2>/dev/null || true)
+            if [[ "$PWD" == "$wt_path" || "$PWD" == "$wt_path/"* ]]; then
+              cd "$main_root"
+            fi
+            git worktree remove "$wt_path" || return $?
+            if [[ -n "$branch" ]]; then
+              git -C "$main_root" branch -d "$branch" 2>/dev/null || true
+            fi
+            ;;
+          ls)
+            git worktree list
+            ;;
+          prune)
+            git worktree prune
+            ;;
+          *)
+            print -u2 "Usage: wt {add <branch> [base]|cd [name]|rm [name]|ls|prune}"
+            return 1
+            ;;
+        esac
       }
     '';
   };
