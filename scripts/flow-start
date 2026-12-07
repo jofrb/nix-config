@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # flow-start: create/open a git worktree and launch a stacked tmux workspace
-# with Antigravity CLI (`agy`) on top and an interactive shell on the bottom.
+# (Session = repo name, Window = branch slug) with Antigravity CLI (`agy`)
+# on top and an interactive shell on the bottom.
 #
 # Usage: flow start [-b <base>] <branch> [initial agy prompt...]
 set -euo pipefail
@@ -75,8 +76,9 @@ if [[ ! -d "$wt_path" ]]; then
 fi
 
 # Sanitize names for tmux target syntax ('.' and ':' are delimiters).
+# Session = repo name, Window = branch slug (consistent inside & outside tmux).
+sess_name="${repo_name//[.:]/-}"
 win_name="${slug//[.:]/-}"
-sess_name="${repo_name//[.:]/-}-${win_name}"
 
 if [[ -n "$prompt" ]]; then
   agy_cmd="agy -i $(printf '%q' "$prompt")"
@@ -91,19 +93,25 @@ setup_panes() {
   tmux select-pane -t "$top_pane"
 }
 
-if [[ -n "${TMUX:-}" ]]; then
-  # Inside tmux: switch to existing window if present, else create a new one.
-  if tmux list-windows -F '#{window_name}' | grep -Fxq "$win_name"; then
-    tmux select-window -t "=$win_name"
-  else
-    top_pane=$(tmux new-window -P -F '#{pane_id}' -n "$win_name" -c "$wt_path")
-    setup_panes "$top_pane"
-  fi
+# Ensure the repo session and branch window exist.
+if ! tmux has-session -t "=$sess_name" 2>/dev/null; then
+  top_pane=$(tmux new-session -d -P -F '#{pane_id}' -s "$sess_name" -n "$win_name" -c "$wt_path")
+  setup_panes "$top_pane"
+  win_id=$(tmux display-message -p -t "$top_pane" '#{window_id}')
 else
-  # Outside tmux: attach to existing session if present, else create and attach.
-  if ! tmux has-session -t "=$sess_name" 2>/dev/null; then
-    top_pane=$(tmux new-session -d -P -F '#{pane_id}' -s "$sess_name" -n "$win_name" -c "$wt_path")
+  win_id=$(tmux list-windows -t "=$sess_name" -F $'#{window_id}\t#{window_name}' \
+    | awk -F '\t' -v w="$win_name" '$2 == w { print $1; exit }')
+  if [[ -z "$win_id" ]]; then
+    top_pane=$(tmux new-window -d -P -F '#{pane_id}' -t "=$sess_name:" -n "$win_name" -c "$wt_path")
     setup_panes "$top_pane"
+    win_id=$(tmux display-message -p -t "$top_pane" '#{window_id}')
   fi
+fi
+
+# Focus the branch window, switching or attaching to the repo session.
+tmux select-window -t "$win_id"
+if [[ -n "${TMUX:-}" ]]; then
+  tmux switch-client -t "=$sess_name"
+else
   exec tmux attach-session -t "=$sess_name"
 fi
