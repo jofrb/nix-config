@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# flow-start: create/open a git worktree and launch a stacked tmux workspace
-# (Session = repo name, Window = branch slug) with Antigravity CLI (`agy`)
-# on top and an interactive shell on the bottom.
+# flow-start: create/open a git worktree and launch a stacked workspace
+# (cmux workspace "<repo>: <branch>" when inside cmux, else tmux Session = repo,
+# Window = branch) with Antigravity CLI (`agy`) on top and an interactive shell
+# on the bottom.
 #
 # Usage: flow start [-b <base>] <branch> [initial agy prompt...]
 set -euo pipefail
@@ -41,8 +42,11 @@ branch="$1"
 shift
 prompt="$*"
 
-if ! command -v tmux >/dev/null 2>&1; then
-  echo "flow start: 'tmux' not found in PATH" >&2
+use_cmux=0
+if [[ -n "${CMUX_WORKSPACE_ID:-}" ]] && command -v cmux >/dev/null 2>&1; then
+  use_cmux=1
+elif ! command -v tmux >/dev/null 2>&1; then
+  echo "flow start: neither 'cmux' (active workspace) nor 'tmux' found" >&2
   exit 1
 fi
 
@@ -75,16 +79,43 @@ if [[ ! -d "$wt_path" ]]; then
   fi
 fi
 
-# Sanitize names for tmux target syntax ('.' and ':' are delimiters).
-# Session = repo name, Window = branch slug (consistent inside & outside tmux).
-sess_name="${repo_name//[.:]/-}"
-win_name="${slug//[.:]/-}"
-
 if [[ -n "$prompt" ]]; then
   agy_cmd="agy -i $(printf '%q' "$prompt")"
 else
   agy_cmd="agy"
 fi
+
+if [[ "$use_cmux" -eq 1 ]]; then
+  ws_title="${repo_name}: ${slug}"
+  existing_ws=$(cmux --json list-workspaces 2>/dev/null \
+    | jq -r --arg title "$ws_title" '
+        (if type == "array" then . else (.workspaces // []) end)
+        | map(select((.title // .name // "") == $title))
+        | .[0] | (.ref // .workspace_ref // .id // .workspace_id // empty)
+      ' 2>/dev/null || true)
+
+  if [[ -n "$existing_ws" ]]; then
+    cmux select-workspace --workspace "$existing_ws" >/dev/null
+    exit 0
+  fi
+
+  new_ws_json=$(cmux --json new-workspace --cwd "$wt_path" --command "$agy_cmd")
+  new_ws=$(printf '%s\n' "$new_ws_json" \
+    | jq -r '.workspace_ref // .ref // .workspace_id // .id // empty' 2>/dev/null || true)
+  if [[ -z "$new_ws" ]]; then
+    new_ws=$(printf '%s\n' "$new_ws_json" | awk '{print $NF}')
+  fi
+
+  cmux rename-workspace --workspace "$new_ws" "$ws_title" >/dev/null 2>&1 || true
+  cmux new-split down --workspace "$new_ws" >/dev/null 2>&1 || true
+  cmux select-workspace --workspace "$new_ws" >/dev/null 2>&1 || true
+  exit 0
+fi
+
+# Sanitize names for tmux target syntax ('.' and ':' are delimiters).
+# Session = repo name, Window = branch slug (consistent inside & outside tmux).
+sess_name="${repo_name//[.:]/-}"
+win_name="${slug//[.:]/-}"
 
 setup_panes() {
   local top_pane="$1"

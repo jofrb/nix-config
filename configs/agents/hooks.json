@@ -1,0 +1,49 @@
+{
+  "cmux-status": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "~/.local/bin/agy-cmux-hook",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "~/.local/bin/agy-cmux-hook",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.local/bin/agy-cmux-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.local/bin/agy-cmux-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "~/.local/bin/agy-cmux-hook",
+        "timeout": 5
+      }
+    ]
+  }
+}

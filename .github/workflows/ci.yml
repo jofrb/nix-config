@@ -32,7 +32,7 @@ jobs:
         run: nix flake check --no-build
 
       - name: shellcheck
-        run: nix run nixpkgs#shellcheck -- scripts/bootstrap.sh scripts/cheat scripts/nrs scripts/flow-next scripts/flow-start scripts/sudo
+        run: nix run nixpkgs#shellcheck -- scripts/agy-cmux-hook scripts/bootstrap.sh scripts/cheat scripts/nrs scripts/flow-next scripts/flow-start scripts/sudo
 
   secrets:
     runs-on: ubuntu-latest

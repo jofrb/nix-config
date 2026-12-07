@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# agy-cmux-hook: Antigravity CLI lifecycle hook that publishes agent state
+# (working / needs input / done / error) to the current cmux workspace sidebar
+# and fires cmux notifications when attention is needed.
+#
+# No-ops cleanly outside cmux so agy keeps working in Ghostty, tmux, or SSH.
+set -euo pipefail
+
+# Ensure Nix and Homebrew binaries (jq, cmux) are discoverable under minimal hook PATHs.
+export PATH="$HOME/.local/bin:/etc/profiles/per-user/${USER:-froeb}/bin:/opt/homebrew/bin:$PATH"
+
+payload=$(cat)
+
+# Always return valid JSON matching the hook contract on stdout.
+event=$(printf '%s' "$payload" | jq -r '.hookEventName // ""' 2>/dev/null || true)
+
+emit_response() {
+  case "$event" in
+    PreToolUse)
+      # Only matched on ask_question in hooks.json (never auto-allows shell/write tools).
+      printf '{"decision":"allow"}\n'
+      ;;
+    Stop)
+      printf '{"decision":"stop"}\n'
+      ;;
+    *)
+      printf '{}\n'
+      ;;
+  esac
+}
+
+if [[ -z "${CMUX_WORKSPACE_ID:-}" ]] || ! command -v cmux >/dev/null 2>&1; then
+  emit_response
+  exit 0
+fi
+
+cwd=$(printf '%s' "$payload" | jq -r '.cwd // ""' 2>/dev/null || true)
+ws_label=""
+if [[ -n "$cwd" ]]; then
+  ws_label=$(basename "$cwd")
+fi
+
+set_status() {
+  local label="$1" icon="$2" color="$3"
+  cmux set-status agy "$label" --icon "$icon" --color "$color" \
+    --workspace "$CMUX_WORKSPACE_ID" >/dev/null 2>&1 || true
+}
+
+notify() {
+  local title="$1" body="$2"
+  if [[ -n "$ws_label" ]]; then
+    cmux notify --title "$title" --subtitle "$ws_label" --body "$body" >/dev/null 2>&1 || true
+  else
+    cmux notify --title "$title" --body "$body" >/dev/null 2>&1 || true
+  fi
+}
+
+case "$event" in
+  SessionStart)
+    set_status "ready" "terminal" "#6b7280"
+    ;;
+  PreInvocation|PostToolUse)
+    set_status "working" "bolt" "#3b82f6"
+    ;;
+  PreToolUse)
+    set_status "needs input" "questionmark.circle" "#f59e0b"
+    notify "agy needs input" "Waiting for your answer"
+    ;;
+  Stop)
+    reason=$(printf '%s' "$payload" | jq -r '.terminationReason // ""' 2>/dev/null || true)
+    case "$reason" in
+      ERROR)
+        set_status "error" "exclamationmark.triangle" "#ef4444"
+        notify "agy error" "Agent stopped with an error"
+        ;;
+      USER_CANCELED)
+        set_status "idle" "pause.circle" "#6b7280"
+        ;;
+      *)
+        set_status "done" "checkmark.circle" "#22c55e"
+        notify "agy done" "Finished — ready for review"
+        ;;
+    esac
+    ;;
+esac
+
+emit_response
