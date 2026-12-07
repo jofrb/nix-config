@@ -22,6 +22,51 @@ repo_name=$(basename "$main_root")
 current_branch=$(git branch --show-current 2>/dev/null || echo "(detached)")
 extra_focus="$*"
 
+tmp_out=$(mktemp)
+spinner_pid=""
+agy_pid=""
+
+stop_spinner() {
+  if [[ -n "$spinner_pid" ]]; then
+    kill "$spinner_pid" 2>/dev/null || true
+    wait "$spinner_pid" 2>/dev/null || true
+    spinner_pid=""
+    printf '\r\033[K' >&2
+  fi
+}
+
+start_spinner() {
+  local label="$1"
+  [[ -t 2 ]] || return 0
+  stop_spinner
+  (
+    local frames=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+    local start_ts i elapsed
+    start_ts=$(date +%s)
+    i=0
+    while true; do
+      elapsed=$(( $(date +%s) - start_ts ))
+      printf '\r\033[K%s %s... (%ds)' "${frames[i]}" "$label" "$elapsed" >&2
+      i=$(( (i + 1) % ${#frames[@]} ))
+      sleep 0.1
+    done
+  ) &
+  spinner_pid=$!
+}
+
+# shellcheck disable=SC2329  # invoked via trap
+cleanup() {
+  stop_spinner
+  if [[ -n "$agy_pid" ]] && kill -0 "$agy_pid" 2>/dev/null; then
+    kill "$agy_pid" 2>/dev/null || true
+    wait "$agy_pid" 2>/dev/null || true
+  fi
+  rm -f "$tmp_out"
+}
+trap cleanup EXIT INT TERM
+
+start_spinner "Gathering ${repo_name} snapshot"
+
 # Determine the default branch for commit history (prefer main, then master, else HEAD).
 if git show-ref --verify --quiet refs/heads/main; then
   log_ref="main"
@@ -108,4 +153,14 @@ if [[ -n "${FLOW_NEXT_MODEL:-}" ]]; then
   agy_args+=(--model "$FLOW_NEXT_MODEL")
 fi
 
-exec agy "${agy_args[@]}" -p "$prompt"
+start_spinner "Analyzing ${repo_name}"
+agy "${agy_args[@]}" -p "$prompt" >"$tmp_out" &
+agy_pid=$!
+
+status=0
+wait "$agy_pid" || status=$?
+agy_pid=""
+stop_spinner
+
+cat "$tmp_out"
+exit "$status"
