@@ -21,7 +21,9 @@ in
   # ── Environment variables ─────────────────────────────────────────────────────
   home.sessionVariables = {
     DOCKER_DEFAULT_PLATFORM = "linux/amd64";
+    EDITOR = "vim";
     LANG = "en_US.UTF-8";
+    VISUAL = "vim";
   };
 
   # ── CLI packages ─────────────────────────────────────────────────────────────
