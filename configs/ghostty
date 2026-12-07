@@ -7,5 +7,9 @@ window-padding-x = 8
 window-padding-y = 8
 macos-titlebar-style = hidden
 
+# Use standard xterm-256color so SSH hosts, containers (podman/docker), cmux,
+# and tmux all have matching terminfo (fixes Backspace/Escape in remote shells and vim).
+term = xterm-256color
+
 shell-integration = zsh
-shell-integration-features = cursor,title,ssh-terminfo
+shell-integration-features = cursor,title
