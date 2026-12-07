@@ -59,7 +59,6 @@ in
 
     shellAliases = {
       t = "tmux";
-      ta = "tmux attach || tmux new -s main";
       tn = "tmux new -s";
       tls = "tmux list-sessions";
       tk = "tmux kill-session -t";
@@ -129,11 +128,30 @@ in
         statix check "$dir" && deadnix "$dir"
       }
 
+      # Attach/switch to a named tmux session (creating it if needed), or
+      # attach to the most recent session (creating "main" if no server exists).
+      ta() {
+        if [[ $# -gt 0 ]]; then
+          if [[ -n "$TMUX" ]]; then
+            tmux has-session -t "=$1" 2>/dev/null || tmux new-session -d -s "$1"
+            tmux switch-client -t "=$1"
+          else
+            tmux new-session -A -s "$1"
+          fi
+        else
+          if [[ -n "$TMUX" ]]; then
+            tmux choose-tree -Zs
+          else
+            tmux attach || tmux new-session -s main
+          fi
+        fi
+      }
+
       # Personal dev-workflow CLI (worktrees live in a sibling `<repo>-worktrees/` dir).
       # Usage:
       #   flow next [focus...]              AI summary of what's next, cross-referenced with git history
-      #   flow start [-b base] <br> [prompt] create/open worktree in stacked tmux workspace (agy + shell)
-      #   flow done [-D] [name]             remove worktree (or current) + delete branch (-D for squash-merged)
+      #   flow start [-b base] <br> [prompt] create/open worktree in tmux (<repo> session -> <br> window)
+      #   flow done [-D] [name]             remove worktree + branch + tmux window (-D for squash-merged)
       #   flow add <branch> [base]          create/open worktree and cd into it (no tmux)
       #   flow cd [name]                    cd to a worktree (or main checkout if omitted)
       #   flow ls                           list active worktrees
@@ -216,9 +234,28 @@ in
               cd "$main_root"
             fi
             git worktree remove "$wt_path" || return $?
+            local branch_kept=0
             if [[ -n "$branch" ]]; then
               if ! git -C "$main_root" branch "$del_flag" "$branch" 2>/dev/null; then
+                branch_kept=1
                 print -u2 "flow done: kept branch '$branch' (use 'git branch -D $branch' if squash-merged)"
+              fi
+            fi
+            if command -v tmux >/dev/null 2>&1; then
+              local repo_name="''${main_root:t}"
+              local sess_name="''${repo_name//[.:]/-}"
+              local win_name="''${wt_path:t}"
+              win_name="''${win_name//[.:]/-}"
+              if tmux has-session -t "=$sess_name" 2>/dev/null; then
+                local win_id
+                win_id=$(tmux list-windows -t "=$sess_name" -F $'#{window_id}\t#{window_name}' 2>/dev/null \
+                  | awk -F '\t' -v w="$win_name" '$2 == w { print $1; exit }')
+                if [[ -n "$win_id" ]]; then
+                  if [[ "$branch_kept" -eq 1 && -n "$TMUX" ]]; then
+                    tmux display-message -d 5000 "flow done: worktree removed; kept branch '$branch' (use git branch -D $branch)"
+                  fi
+                  tmux kill-window -t "$win_id" 2>/dev/null || true
+                fi
               fi
             fi
             ;;
@@ -241,13 +278,20 @@ in
   programs.tmux = {
     enable = true;
     mouse = true;
+    baseIndex = 1;
     historyLimit = 50000;
     keyMode = "vi";
     prefix = "C-a";
-    terminal = "screen-256color";
+    terminal = "tmux-256color";
 
     extraConfig = ''
-      # ── Splits ────────────────────────────────────────────────────────────────────────
+      # ── Terminal & status ─────────────────────────────────────────────────────────────
+      set -as terminal-features ",xterm-ghostty:RGB,xterm-256color:RGB"
+      set -g renumber-windows on
+      set -g status-left-length 30
+
+      # ── Windows & splits ──────────────────────────────────────────────────────────────
+      bind-key c new-window -c "#{pane_current_path}"
       bind-key -n 'M-|' split-window -h -c "#{pane_current_path}"
       bind-key -n 'M-_' split-window -v -c "#{pane_current_path}"
       unbind '"'
@@ -267,7 +311,12 @@ in
     '';
 
     plugins = with pkgs.tmuxPlugins; [
-      resurrect
+      {
+        plugin = resurrect;
+        extraConfig = ''
+          set -g @resurrect-capture-pane-contents 'on'
+        '';
+      }
       {
         plugin = continuum;
         extraConfig = ''

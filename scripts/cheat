@@ -32,8 +32,8 @@ Aliases:
 
 Workflow (flow, sibling <repo>-worktrees/ dir):
   flow next [focus]       → AI triage of what's next (cross-referenced with git)
-  flow start <br> [prompt]→ create/open worktree in stacked tmux (agy + shell)
-  flow done [-D] [name]   → remove worktree + delete branch (-D for squash-merged)
+  flow start <br> [prompt]→ open worktree in tmux (<repo> session → <br> window)
+  flow done [-D] [name]   → remove worktree + branch + tmux window (-D if squash-merged)
   flow add <br> [base]    → create/open worktree and cd into it (no tmux)
   flow cd [name]          → cd to worktree (or main checkout if omitted)
   flow ls / flow prune    → list worktrees / prune stale metadata
@@ -44,38 +44,57 @@ EOF
 show_tmux() {
   cat <<'EOF'
 ======================== Tmux ========================
-Prefix: Ctrl+a
+Hierarchy:  Session (project/repo) → Window (tab/branch) → Pane (split)
+Prefix:     Ctrl+a    |    Help: prefix + ?    |    Detach: prefix + d
 
-Session management aliases:
+Shell helpers:
   t            → tmux
-  ta           → attach to existing, or create "main" if none
+  ta [name]    → attach/switch to <name> (create if needed), or attach / create "main"
   tn <name>    → new session named <name>
   tls          → list sessions
   tk <name>    → kill session <name>
+  flow start   → open Session <repo> → Window <branch> (agy + shell panes)
+  flow done    → remove worktree, delete branch, and close its tmux window
 
-Session restore (after reboot/kill):
-  tmux kill-server → kill all sessions
-  ta               → attach to existing session, or create "main"
-  prefix + s       → switch between sessions (from inside tmux)
+Sessions (projects):
+  prefix + s   → interactive session tree (avoid killing active session in tmux 3.8; use tk)
+  prefix + $   → rename current session
+  prefix + (/) → previous / next session
+  prefix + L   → switch to last used session
+  prefix + d   → detach (keeps everything running live in background)
 
-Pane control:
-  prefix + x → kill pane
+Windows (tabs, 1-indexed):
+  prefix + w   → interactive session + window tree
+  prefix + c   → new window (in current directory)
+  prefix + ,   → rename current window
+  prefix + n/p → next / previous window
+  prefix + l   → toggle last active window
+  prefix + 1-9 → jump to window by number
+  prefix + &   → kill current window
 
-Navigation (no prefix needed):
-  ⌃+h/j/k/l  → move focus left/down/up/right
-  ⎇+|       → vertical split
-  ⎇+-       → horizontal split
+Panes (splits):
+  ⌃+h/j/k/l    → move focus left/down/up/right (no prefix)
+  ⎇+|          → split side-by-side (Option+Shift+\, no prefix)
+  ⎇+_          → split top/bottom (Option+Shift+-, no prefix)
+  prefix + z   → zoom / unzoom active pane (toggle fullscreen)
+  prefix + x   → kill active pane
+  prefix + q   → flash pane numbers (press number to jump)
+  prefix + {/} → swap pane with previous / next
+  prefix + !   → break active pane out into its own window
+  prefix + Spc → cycle pane layouts
 
 Copy mode (vim):
-  prefix + [   → enter copy mode
-  v / V        → begin selection / select line
+  prefix + [   → enter copy mode (q or Esc to exit)
+  v / V / ⌃+v  → char / line / block selection
   y            → yank selection
   /, ?, n, N   → search forward/backward, next/prev
 
-Misc:
-  prefix + d   → detach
-  History      → 50,000 lines
-  Resurrect    → sessions auto-saved every 10 minutes; auto-restore on start
+Persistence & recovery:
+  prefix + ⌃+s → save sessions now (resurrect; auto-saves every 10 min)
+  prefix + ⌃+r → restore saved sessions (auto-restores on fresh server start)
+  reset        → fix garbled terminal if tmux crashes (or ⌃+j, stty sane, ⌃+j)
+  History      → 50,000 lines; pane scrollback & layouts restored across restarts
+  Note         → live processes (agy/claude) survive detach (prefix + d), not server kill/reboot
 EOF
 }
 
