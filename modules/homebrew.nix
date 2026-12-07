@@ -16,6 +16,7 @@ _:
       "antigravity-cli"
       "bruno"
       "claude-code"
+      "cmux"
       "dropbox"
       "fluor"
       "ghostty"

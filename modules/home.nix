@@ -150,8 +150,8 @@ in
       # Personal dev-workflow CLI (worktrees live in a sibling `<repo>-worktrees/` dir).
       # Usage:
       #   flow next [focus...]              AI summary of what's next, cross-referenced with git history
-      #   flow start [-b base] <br> [prompt] create/open worktree in tmux (<repo> session -> <br> window)
-      #   flow done [-D] [name]             remove worktree + branch + tmux window (-D for squash-merged)
+      #   flow start [-b base] <br> [prompt] create/open worktree in cmux workspace (or tmux fallback)
+      #   flow done [-D] [name]             remove worktree + branch + cmux/tmux workspace (-D if squash-merged)
       #   flow add <branch> [base]          create/open worktree and cd into it (no tmux)
       #   flow cd [name]                    cd to a worktree (or main checkout if omitted)
       #   flow ls                           list active worktrees
@@ -239,6 +239,23 @@ in
               if ! git -C "$main_root" branch "$del_flag" "$branch" 2>/dev/null; then
                 branch_kept=1
                 print -u2 "flow done: kept branch '$branch' (use 'git branch -D $branch' if squash-merged)"
+              fi
+            fi
+            if [[ -n "$CMUX_WORKSPACE_ID" ]] && command -v cmux >/dev/null 2>&1; then
+              local ws_title="''${main_root:t}: ''${wt_path:t}"
+              local ws_ref
+              ws_ref=$(cmux --json list-workspaces 2>/dev/null \
+                | jq -r --arg title "$ws_title" '
+                    (if type == "array" then . else (.workspaces // []) end)
+                    | map(select((.title // .name // "") == $title))
+                    | .[0] | (.ref // .workspace_ref // .id // .workspace_id // empty)
+                  ' 2>/dev/null || true)
+              if [[ -n "$ws_ref" ]]; then
+                if [[ "$branch_kept" -eq 1 ]]; then
+                  cmux notify --title "flow done" --subtitle "$ws_title" \
+                    --body "Worktree removed; kept branch '$branch' (use git branch -D $branch)" >/dev/null 2>&1 || true
+                fi
+                cmux close-workspace --workspace "$ws_ref" >/dev/null 2>&1 || true
               fi
             fi
             if command -v tmux >/dev/null 2>&1; then
@@ -558,8 +575,14 @@ in
     executable = true;
   };
 
-  # ── Global agent rules & skills (single source of truth fanned out per CLI) ──
+  home.file.".local/bin/agy-cmux-hook" = {
+    source = ../scripts/agy-cmux-hook;
+    executable = true;
+  };
+
+  # ── Global agent rules, hooks & skills (single source of truth fanned out per CLI) ──
   home.file.".gemini/config/AGENTS.md".source = ../configs/agents/AGENTS.md;
+  home.file.".gemini/config/hooks.json".source = ../configs/agents/hooks.json;
   home.file.".gemini/GEMINI.md".source = ../configs/agents/AGENTS.md;
   home.file.".claude/CLAUDE.md".source = ../configs/agents/AGENTS.md;
   home.file.".agents/AGENTS.md".source = ../configs/agents/AGENTS.md;

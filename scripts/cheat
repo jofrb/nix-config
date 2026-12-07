@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # cheat: Quick reference for common commands and aliases
-# Usage: cheat [-git|-tmux|-nix|-atuin|-direnv|-starship|-vim]
+# Usage: cheat [-git|-cmux|-tmux|-nix|-atuin|-direnv|-starship|-vim]
 
 filter=""
 if [[ $# -gt 0 ]]; then
   case "$1" in
-    -git|-tmux|-nix|-atuin|-direnv|-starship|-vim) filter="${1#-}" ;;
-    *) echo "Usage: cheat [-git|-tmux|-nix|-atuin|-direnv|-starship|-vim]"; exit 1 ;;
+    -git|-cmux|-tmux|-nix|-atuin|-direnv|-starship|-vim) filter="${1#-}" ;;
+    *) echo "Usage: cheat [-git|-cmux|-tmux|-nix|-atuin|-direnv|-starship|-vim]"; exit 1 ;;
   esac
 fi
 
@@ -32,12 +32,40 @@ Aliases:
 
 Workflow (flow, sibling <repo>-worktrees/ dir):
   flow next [focus]       → AI triage of what's next (cross-referenced with git)
-  flow start <br> [prompt]→ open worktree in tmux (<repo> session → <br> window)
-  flow done [-D] [name]   → remove worktree + branch + tmux window (-D if squash-merged)
+  flow start <br> [prompt]→ open worktree in cmux workspace (or tmux fallback)
+  flow done [-D] [name]   → remove worktree + branch + cmux/tmux workspace (-D if squash-merged)
   flow add <br> [base]    → create/open worktree and cd into it (no tmux)
   flow cd [name]          → cd to worktree (or main checkout if omitted)
   flow ls / flow prune    → list worktrees / prune stale metadata
 
+EOF
+}
+
+show_cmux() {
+  cat <<'EOF'
+======================== cmux ========================
+Native macOS terminal (libghostty) with vertical workspace sidebar & agent statuses.
+
+Workspaces & sidebar:
+  ⌘+N          → new workspace
+  ⌘+⇧+W        → close workspace
+  ⌘+1-9        → jump to workspace by number
+  ⌘+B          → toggle sidebar
+  ⌘+⇧+U        → jump to latest unread / waiting agent notification
+  ⌘+⇧+I        → toggle notification panel
+
+Splits:
+  ⌘+D          → split right
+  ⌘+⇧+D        → split down
+  ⌘+⌥+←/→/↑/↓  → navigate between splits
+  ⌘+W          → close active split
+
+Workflow & agent status hooks:
+  flow start <br>         → open workspace "<repo>: <branch>" (agy + shell split)
+  flow done [-D]          → remove worktree, delete branch, and close workspace
+  agy hooks               → managed via ~/.gemini/config/hooks.json
+                            (statuses: working / needs input / done / error)
+  cmux hooks setup claude → one-time command to add Claude Code status hooks
 EOF
 }
 
@@ -227,6 +255,7 @@ EOF
 }
 
 if [[ -z "$filter" || "$filter" == "git" ]];   then show_git;   fi
+if [[ -z "$filter" || "$filter" == "cmux" ]];  then show_cmux;  fi
 if [[ -z "$filter" || "$filter" == "tmux" ]];  then show_tmux;  fi
 if [[ -z "$filter" || "$filter" == "nix" ]];   then show_nix;   fi
 if [[ -z "$filter" || "$filter" == "atuin" ]]; then show_atuin; fi
