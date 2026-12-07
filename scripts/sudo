@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# sudo wrapper: macOS Screen Time Downtime engages LockoutUI on
+# com.apple.SecurityAgent, hiding the Touch ID dialog even though the sensor
+# still accepts input. Print a stderr hint whenever sudo is about to prompt
+# interactively for authentication (works from both interactive shells and
+# scripts like `nrs`), then exec the real /usr/bin/sudo.
+
+_sudo_maybe_hint() {
+  # Only hint for local, non-root, interactive-TTY invocations.
+  [[ "${EUID:-$(id -u)}" -ne 0 ]] || return 0
+  [[ -z "${SSH_CONNECTION:-}" ]] || return 0
+  [[ -t 2 ]] || return 0
+
+  local no_prompt=false
+  local force_prompt=false
+  local has_action=false
+  local i=1 arg flags j c
+
+  while [[ $i -le $# ]]; do
+    arg="${!i}"
+    case "$arg" in
+      --)
+        if [[ $i -lt $# ]]; then
+          has_action=true
+        fi
+        break
+        ;;
+      -h|--help|-V|--version|-n|--non-interactive|-K|--remove-timestamp|-S|--stdin|-A|--askpass)
+        no_prompt=true
+        break
+        ;;
+      -k|--reset-timestamp)
+        force_prompt=true
+        ;;
+      -v|--validate|-l|--list|-i|--login|-s|--shell|-e|--edit)
+        has_action=true
+        ;;
+      -C|--close-from|-D|--chdir|-g|--group|-p|--prompt|-R|--chroot|-T|--command-timeout|-u|--user|-U|--other-user)
+        i=$((i + 1))
+        ;;
+      --*=*)
+        ;;
+      --*)
+        ;;
+      -*)
+        flags="${arg#-}"
+        for ((j = 0; j < ${#flags}; j++)); do
+          c="${flags:j:1}"
+          case "$c" in
+            h|V|n|K|S|A)
+              no_prompt=true
+              break 2
+              ;;
+            k)
+              force_prompt=true
+              ;;
+            v|l|i|s|e)
+              has_action=true
+              ;;
+            C|D|g|p|R|T|u|U)
+              if [[ $((j + 1)) -eq ${#flags} ]]; then
+                i=$((i + 1))
+              fi
+              break
+              ;;
+          esac
+        done
+        ;;
+      *=*)
+        ;;
+      *)
+        has_action=true
+        break
+        ;;
+    esac
+    i=$((i + 1))
+  done
+
+  if [[ "$no_prompt" == false && "$has_action" == true ]]; then
+    if [[ "$force_prompt" == true ]] || ! /usr/bin/sudo -n -v 2>/dev/null; then
+      if [[ -z "${NO_COLOR:-}" ]]; then
+        printf '\033[33mWaiting for Touch ID...\033[0m\n' >&2
+      else
+        printf 'Waiting for Touch ID...\n' >&2
+      fi
+    fi
+  fi
+}
+
+_sudo_maybe_hint "$@"
+exec /usr/bin/sudo "$@"

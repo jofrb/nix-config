@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# flow-next: AI-powered summary of what to work on next in the current git repo,
+# cross-referenced against recent commits, branches, worktrees, and GitHub state.
+#
+# Usage: flow next [extra focus or question...]
+# Env:   FLOW_NEXT_MODEL   optional model override passed to `agy --model`
+#        FLOW_NEXT_EFFORT  reasoning effort override (default: low)
+set -euo pipefail
+
+if ! command -v agy >/dev/null 2>&1; then
+  echo "flow next: 'agy' CLI not found in PATH" >&2
+  exit 1
+fi
+
+common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
+  echo "flow next: not inside a git repository" >&2
+  exit 1
+}
+main_root="${common_dir%/.git}"
+repo_root=$(git rev-parse --show-toplevel)
+repo_name=$(basename "$main_root")
+current_branch=$(git branch --show-current 2>/dev/null || echo "(detached)")
+extra_focus="$*"
+
+tmp_out=$(mktemp)
+spinner_pid=""
+agy_pid=""
+
+stop_spinner() {
+  if [[ -n "$spinner_pid" ]]; then
+    kill "$spinner_pid" 2>/dev/null || true
+    wait "$spinner_pid" 2>/dev/null || true
+    spinner_pid=""
+    printf '\r\033[K' >&2
+  fi
+}
+
+start_spinner() {
+  local label="$1"
+  [[ -t 2 ]] || return 0
+  stop_spinner
+  (
+    local frames=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+    local start_ts i elapsed
+    start_ts=$(date +%s)
+    i=0
+    while true; do
+      elapsed=$(( $(date +%s) - start_ts ))
+      printf '\r\033[K%s %s... (%ds)' "${frames[i]}" "$label" "$elapsed" >&2
+      i=$(( (i + 1) % ${#frames[@]} ))
+      sleep 0.1
+    done
+  ) &
+  spinner_pid=$!
+}
+
+# shellcheck disable=SC2329  # invoked via trap
+cleanup() {
+  stop_spinner
+  if [[ -n "$agy_pid" ]] && kill -0 "$agy_pid" 2>/dev/null; then
+    kill "$agy_pid" 2>/dev/null || true
+    wait "$agy_pid" 2>/dev/null || true
+  fi
+  rm -f "$tmp_out"
+}
+trap cleanup EXIT INT TERM
+
+start_spinner "Gathering ${repo_name} snapshot"
+
+# Determine the default branch for commit history (prefer main, then master, else HEAD).
+if git show-ref --verify --quiet refs/heads/main; then
+  log_ref="main"
+elif git show-ref --verify --quiet refs/heads/master; then
+  log_ref="master"
+else
+  log_ref="HEAD"
+fi
+
+worktrees=$(git worktree list 2>/dev/null || true)
+branches=$(git branch --format='%(refname:short) %(upstream:trackshort)' 2>/dev/null || true)
+recent_commits=$(git log -n 40 --pretty=format:'%h %ad %s' --date=short "$log_ref" 2>/dev/null || true)
+repo_files=$(git ls-files 2>/dev/null | head -n 200 || true)
+
+# Best-effort GitHub context (silently skipped outside GitHub repos or if unauthenticated).
+open_prs=""
+open_issues=""
+if command -v gh >/dev/null 2>&1; then
+  open_prs=$(gh pr list --limit 15 2>/dev/null || true)
+  open_issues=$(gh issue list --limit 15 2>/dev/null || true)
+fi
+
+# Collect root-level TODO/roadmap files without duplicating on case-insensitive filesystems.
+todo_sections=""
+while IFS= read -r file; do
+  [[ -n "$file" ]] || continue
+  base=$(basename "$file")
+  lower=$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]')
+  case "$lower" in
+    todo.md|todo|roadmap.md|tasks.md|next.md)
+      todo_sections+="
+### ${base}
+$(cat "$file")
+"
+      ;;
+  esac
+done < <(find "$repo_root" -maxdepth 1 -type f 2>/dev/null | sort)
+
+prompt=$(cat <<EOF
+You are triaging what to work on next in the git repository "${repo_name}".
+Do NOT run shell commands or modify files; analyze ONLY the repository snapshot below.
+
+Produce a concise, scannable terminal summary with these sections (omit empty ones):
+1. **Already done (stale in TODO)** — unchecked items that appear already implemented in recent commits or tracked files (cite commit hash or file).
+2. **In progress** — items tied to open PRs, active branches, or linked worktrees.
+3. **Quick wins** — small, self-contained tasks ready to start now.
+4. **Larger tracks** — multi-step initiatives, noting the concrete next step.
+
+For each recommended next item, include a ready-to-run command in the form:
+  \`flow start <conventional-branch-name>\`
+
+${extra_focus:+User focus: ${extra_focus}}
+
+## Repository state
+- Repo: ${repo_name}
+- Current branch: ${current_branch}
+- History ref: ${log_ref}
+
+### Active worktrees
+${worktrees:-"(none)"}
+
+### Local branches
+${branches:-"(none)"}
+
+### Recent commits (${log_ref}, newest first)
+${recent_commits:-"(none)"}
+
+### Tracked files (up to 200)
+${repo_files:-"(none)"}
+
+### Open GitHub PRs
+${open_prs:-"(none or unavailable)"}
+
+### Open GitHub issues
+${open_issues:-"(none or unavailable)"}
+
+## Backlog / TODO files
+${todo_sections:-"(no root TODO/ROADMAP/TASKS/NEXT file found)"}
+EOF
+)
+
+agy_args=(--disable-slash-commands --effort "${FLOW_NEXT_EFFORT:-low}")
+if [[ -n "${FLOW_NEXT_MODEL:-}" ]]; then
+  agy_args+=(--model "$FLOW_NEXT_MODEL")
+fi
+
+start_spinner "Analyzing ${repo_name}"
+agy "${agy_args[@]}" -p "$prompt" >"$tmp_out" &
+agy_pid=$!
+
+status=0
+wait "$agy_pid" || status=$?
+agy_pid=""
+stop_spinner
+
+cat "$tmp_out"
+exit "$status"

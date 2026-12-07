@@ -40,6 +40,7 @@ in
     nix-output-monitor # better nix build output (nom)
     pkgs.nerd-fonts.jetbrains-mono
     (pkgs.writeShellScriptBin "docker" ''exec ${pkgs.podman}/bin/podman "$@"'')
+    (pkgs.writeShellScriptBin "sudo" (builtins.readFile ../scripts/sudo))
   ];
 
   # ── zsh ──────────────────────────────────────────────────────────────────────
@@ -57,8 +58,6 @@ in
     };
 
     shellAliases = {
-      nfmt = "nix fmt ~/.config/nix-config";
-      nlint = "statix check ~/.config/nix-config && deadnix ~/.config/nix-config";
       t = "tmux";
       ta = "tmux attach || tmux new -s main";
       tn = "tmux new -s";
@@ -106,6 +105,134 @@ in
         else
           command nix "$@"
         fi
+      }
+
+      # Resolve the active nix-config worktree if inside one, else ~/.config/nix-config.
+      _nix_config_dir() {
+        local default_dir="$HOME/.config/nix-config"
+        local common_dir
+        if common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) \
+          && [[ "$common_dir" == "$default_dir/.git" ]]; then
+          git rev-parse --show-toplevel
+        else
+          print -r -- "$default_dir"
+        fi
+      }
+
+      nfmt() {
+        (cd "$(_nix_config_dir)" && nix fmt "$@")
+      }
+
+      nlint() {
+        local dir
+        dir=$(_nix_config_dir)
+        statix check "$dir" && deadnix "$dir"
+      }
+
+      # Personal dev-workflow CLI (worktrees live in a sibling `<repo>-worktrees/` dir).
+      # Usage:
+      #   flow next [focus...]              AI summary of what's next, cross-referenced with git history
+      #   flow start [-b base] <br> [prompt] create/open worktree in stacked tmux workspace (agy + shell)
+      #   flow done [-D] [name]             remove worktree (or current) + delete branch (-D for squash-merged)
+      #   flow add <branch> [base]          create/open worktree and cd into it (no tmux)
+      #   flow cd [name]                    cd to a worktree (or main checkout if omitted)
+      #   flow ls                           list active worktrees
+      #   flow prune                        prune stale worktree metadata
+      flow() {
+        local cmd="''${1:-ls}"
+        shift 2>/dev/null || true
+
+        case "$cmd" in
+          next)
+            flow-next "$@"
+            return $?
+            ;;
+          start)
+            flow-start "$@"
+            return $?
+            ;;
+        esac
+
+        local common_dir
+        common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
+          print -u2 "flow: not inside a git repository"
+          return 1
+        }
+        local main_root="''${common_dir%/.git}"
+        local wt_base="''${main_root}-worktrees"
+
+        case "$cmd" in
+          add)
+            local branch="$1"
+            if [[ -z "$branch" ]]; then
+              print -u2 "Usage: flow add <branch> [base]"
+              return 1
+            fi
+            local slug="''${branch//\//-}"
+            local wt_path="$wt_base/$slug"
+            mkdir -p "$wt_base"
+            if git show-ref --verify --quiet "refs/heads/$branch"; then
+              git worktree add "$wt_path" "$branch" && cd "$wt_path"
+            else
+              local base="$2"
+              if [[ -z "$base" ]]; then
+                if git show-ref --verify --quiet refs/heads/main; then
+                  base="main"
+                else
+                  base="HEAD"
+                fi
+              fi
+              git worktree add -b "$branch" "$wt_path" "$base" && cd "$wt_path"
+            fi
+            ;;
+          cd)
+            local name="$1"
+            if [[ -z "$name" || "$name" == "main" ]]; then
+              cd "$main_root"
+            else
+              cd "$wt_base/''${name//\//-}"
+            fi
+            ;;
+          done)
+            local del_flag="-d"
+            if [[ "$1" == "-D" ]]; then
+              del_flag="-D"
+              shift
+            fi
+            local name="$1"
+            local wt_path branch toplevel
+            if [[ -z "$name" ]]; then
+              toplevel=$(git rev-parse --show-toplevel)
+              if [[ "$toplevel" == "$main_root" ]]; then
+                print -u2 "flow done: refusing to remove main worktree (pass a worktree name)"
+                return 1
+              fi
+              wt_path="$toplevel"
+            else
+              wt_path="$wt_base/''${name//\//-}"
+            fi
+            branch=$(git -C "$wt_path" branch --show-current 2>/dev/null || true)
+            if [[ "$PWD" == "$wt_path" || "$PWD" == "$wt_path/"* ]]; then
+              cd "$main_root"
+            fi
+            git worktree remove "$wt_path" || return $?
+            if [[ -n "$branch" ]]; then
+              if ! git -C "$main_root" branch "$del_flag" "$branch" 2>/dev/null; then
+                print -u2 "flow done: kept branch '$branch' (use 'git branch -D $branch' if squash-merged)"
+              fi
+            fi
+            ;;
+          ls)
+            git worktree list
+            ;;
+          prune)
+            git worktree prune
+            ;;
+          *)
+            print -u2 "Usage: flow {next [focus]|start [-b base] <br> [prompt]|done [-D] [name]|add <br> [base]|cd [name]|ls|prune}"
+            return 1
+            ;;
+        esac
       }
     '';
   };
@@ -369,6 +496,36 @@ in
   home.file.".local/bin/nrs" = {
     source = ../scripts/nrs;
     executable = true;
+  };
+
+  # ── Dev-workflow (`flow`) scripts ─────────────────────────────────────────────
+  home.file.".local/bin/flow-next" = {
+    source = ../scripts/flow-next;
+    executable = true;
+  };
+
+  home.file.".local/bin/flow-start" = {
+    source = ../scripts/flow-start;
+    executable = true;
+  };
+
+  # ── Global agent rules & skills (single source of truth fanned out per CLI) ──
+  home.file.".gemini/config/AGENTS.md".source = ../configs/agents/AGENTS.md;
+  home.file.".gemini/GEMINI.md".source = ../configs/agents/AGENTS.md;
+  home.file.".claude/CLAUDE.md".source = ../configs/agents/AGENTS.md;
+  home.file.".agents/AGENTS.md".source = ../configs/agents/AGENTS.md;
+
+  home.file.".gemini/config/skills" = {
+    source = ../configs/agents/skills;
+    recursive = true;
+  };
+  home.file.".claude/skills" = {
+    source = ../configs/agents/skills;
+    recursive = true;
+  };
+  home.file.".agents/skills" = {
+    source = ../configs/agents/skills;
+    recursive = true;
   };
 
   home.file."Library/Application Support/com.mitchellh.ghostty/config.ghostty".source =

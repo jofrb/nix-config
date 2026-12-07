@@ -1,14 +1,34 @@
 #!/usr/bin/env bash
 # nrs: rebuild and activate the current nix-darwin profile
 #
+# Usage: nrs [flake-dir]
+#   Defaults to the current git worktree if inside a nix-config worktree,
+#   otherwise falls back to ~/.config/nix-config.
+#
 # `darwin-rebuild switch` builds fine but its nested
 # `sudo -> launchctl asuser` per-user home-manager activation silently
 # no-ops on this macOS version (system + user files stay stale even
-# though the build itself is fresh). Build then activate directly
-# instead of going through the `switch` wrapper.
+# though the build itself is fresh). Build, register the system profile
+# generation (so `org.nixos.activate-system` activates this generation on
+# reboot instead of rolling back), and activate directly instead of going
+# through the `switch` wrapper.
 set -euo pipefail
 
-profile=$(cat ~/.config/nix-darwin-profile 2>/dev/null || echo base)
+default_dir="$HOME/.config/nix-config"
+if [[ $# -gt 0 ]]; then
+  flake_dir="$1"
+else
+  flake_dir="$default_dir"
+  if common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) \
+    && [[ "$common_dir" == "$default_dir/.git" ]]; then
+    flake_dir=$(git rev-parse --show-toplevel)
+  fi
+fi
+
+profile=$(cat "$HOME/.config/nix-darwin-profile" 2>/dev/null || echo base)
+echo "Building $flake_dir (profile: $profile)..."
 out=$(nix build --no-link --print-out-paths --refresh \
-  "$HOME/.config/nix-config#darwinConfigurations.$profile.system")
+  "$flake_dir#darwinConfigurations.$profile.system")
+nix_env=$(command -v nix-env)
+sudo -H env NIX_REMOTE=daemon "$nix_env" -p /nix/var/nix/profiles/system --set "$out"
 sudo "$out/activate"

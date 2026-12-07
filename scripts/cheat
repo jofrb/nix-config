@@ -30,6 +30,14 @@ Aliases:
   ga / gaa     → git add [paths] / git add .
   gcmsg "m"    → git commit -m "m"
 
+Workflow (flow, sibling <repo>-worktrees/ dir):
+  flow next [focus]       → AI triage of what's next (cross-referenced with git)
+  flow start <br> [prompt]→ create/open worktree in stacked tmux (agy + shell)
+  flow done [-D] [name]   → remove worktree + delete branch (-D for squash-merged)
+  flow add <br> [base]    → create/open worktree and cd into it (no tmux)
+  flow cd [name]          → cd to worktree (or main checkout if omitted)
+  flow ls / flow prune    → list worktrees / prune stale metadata
+
 EOF
 }
 
@@ -75,11 +83,11 @@ show_nix() {
   cat <<'EOF'
 ======================== Nix ========================
 Project commands:
-  nrs          → (script) nix build .../darwinConfigurations.<profile>.system, then
-                 sudo <out>/activate directly (profile from
-                 ~/.config/nix-darwin-profile, default: base)
-  nfmt         → (alias) nix fmt (formats the flake using nixfmt-tree)
-  nlint        → (alias) statix check && deadnix  (lint)
+  nrs [dir]    → (script) nix build .../darwinConfigurations.<profile>.system,
+                 update /nix/var/nix/profiles/system, then sudo <out>/activate
+                 directly (targets current worktree if inside one, else ~/.config/nix-config)
+  nfmt         → (fn) nix fmt on current worktree or ~/.config/nix-config
+  nlint        → (fn) statix check && deadnix on current worktree or ~/.config/nix-config
 
 Notes:
   - Formatter: nixfmt-tree via flake formatter
