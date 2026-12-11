@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # agy-cmux-hook: Antigravity CLI lifecycle hook that publishes agent state
-# (working / needs input / done / error) to the current cmux workspace sidebar
-# and fires cmux notifications when attention is needed.
+# (ready / needs input / done / idle / error) to the current cmux workspace
+# sidebar and fires cmux notifications when attention is needed.
+#
+# Writes to cmux's built-in `antigravity` status key (and clears it while
+# working) so cmux's native `program_status` ("Working" / "Approve Bash")
+# owns live activity without stacking a stuck "Running" row alongside our
+# own status pill (workaround for manaflow-ai/cmux#11305).
 #
 # No-ops cleanly outside cmux so agy keeps working in Ghostty, tmux, or SSH.
 set -euo pipefail
@@ -40,9 +45,13 @@ if [[ -n "$cwd" ]]; then
   ws_label=$(basename "$cwd")
 fi
 
+clear_status() {
+  cmux clear-status antigravity --workspace "$CMUX_WORKSPACE_ID" >/dev/null 2>&1 || true
+}
+
 set_status() {
   local label="$1" icon="$2" color="$3"
-  cmux set-status agy "$label" --icon "$icon" --color "$color" \
+  cmux set-status antigravity "$label" --icon "$icon" --color "$color" \
     --workspace "$CMUX_WORKSPACE_ID" >/dev/null 2>&1 || true
 }
 
@@ -57,27 +66,28 @@ notify() {
 
 case "$event" in
   SessionStart)
+    cmux clear-status agy --workspace "$CMUX_WORKSPACE_ID" >/dev/null 2>&1 || true
     set_status "ready" "terminal" "#6b7280"
     ;;
   PreInvocation|PostToolUse)
-    set_status "working" "bolt" "#3b82f6"
+    clear_status
     ;;
   PreToolUse)
-    set_status "needs input" "questionmark.circle" "#f59e0b"
+    set_status "needs input" "questionmark.circle.fill" "#f59e0b"
     notify "agy needs input" "Waiting for your answer"
     ;;
   Stop)
     reason=$(printf '%s' "$payload" | jq -r '.terminationReason // ""' 2>/dev/null || true)
     case "$reason" in
       ERROR)
-        set_status "error" "exclamationmark.triangle" "#ef4444"
+        set_status "error" "exclamationmark.triangle.fill" "#ef4444"
         notify "agy error" "Agent stopped with an error"
         ;;
       USER_CANCELED)
-        set_status "idle" "pause.circle" "#6b7280"
+        set_status "idle" "pause.circle.fill" "#6b7280"
         ;;
       *)
-        set_status "done" "checkmark.circle" "#22c55e"
+        set_status "done" "checkmark.circle.fill" "#22c55e"
         notify "agy done" "Finished — ready for review"
         ;;
     esac
