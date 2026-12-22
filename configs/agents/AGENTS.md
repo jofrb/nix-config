@@ -17,3 +17,8 @@ Default workflow and conventions across repositories. Repository-local `AGENTS.m
 
 - Keep responses concise and direct. Ask clarifying questions rather than guessing when intent or design preferences are unclear.
 - When handing over multiple dependent shell commands for the user to run, chain them with `&&` in a single code block.
+
+## Secrets & Credentials
+
+- Never read, decrypt, or inspect secret files or credentials (e.g. `.vault_password`, `.env`, SSH/GPG/age keys, `ansible-vault view`, `sops -d`), even through a script or pipeline that avoids printing values.
+- Verify secret presence indirectly through safe tool checks (such as Ansible `assert` tasks with `quiet: true` in `--check` mode) or ask the user to confirm.
