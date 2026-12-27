@@ -25,7 +25,29 @@ safe to re-run if interrupted partway through.
 Left manual afterwards, since they need interactive secrets:
 - Bitwarden Desktop login + enabling Settings → SSH Agent
 - `gh auth login`
+- Connecting Zen Browser's Floccus and Linkwarden extensions to your Linkwarden instance (see [Bookmarks](#bookmarks-floccus--linkwarden))
 - Signing into other apps (Slack, Dropbox, etc.)
+
+## Bookmarks (Floccus + Linkwarden)
+
+Decoupled bookmark sync is configured declaratively for **Zen Browser** (applies
+to both `base` and `Netlight` profiles; Google Chrome is left untouched):
+
+- **Homebrew cask:** `zen` (`modules/homebrew.nix`)
+- **Enterprise policies:** `targets.darwin.defaults."app.zen-browser.zen"` (`modules/home/zen.nix`)
+  - Force-installs **Floccus** (`floccus@marcelklehr.de`) and **Linkwarden** (`jordanlinkwarden@gmail.com`)
+  - Sets `DisableFirefoxAccounts = true` so native bookmark sync cannot conflict with Floccus
+
+Verify active policies in Zen at `about:policies`.
+
+One-time setup once Linkwarden is running on `strutserver`:
+1. In Linkwarden, open **Settings → Access Tokens → New Access Token** and set expiry to **Never** (store it in Bitwarden).
+2. In Zen, open **Floccus → New Profile → Linkwarden**:
+   - **Server URL:** your Linkwarden root URL with a **trailing `/`** (e.g. `https://linkwarden.example.com/`)
+   - **Username:** your Linkwarden username
+   - **Password:** paste the Access Token
+   - **Server folder / Local folder:** pick the Linkwarden collection and browser bookmark folder to sync
+3. In Zen, open the **Linkwarden** extension (for clipping/archiving pages) and enter the same Server URL and Access Token.
 
 ## Day-to-day
 

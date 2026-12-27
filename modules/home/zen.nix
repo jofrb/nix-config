@@ -26,6 +26,10 @@ in
       DisableTelemetry = true;
       DisableFirefoxStudies = true;
       DisablePocket = true;
+      # Mozilla's Preferences policy does not allowlist `services.sync.*`, so
+      # disabling Mozilla Accounts is the declarative way to guarantee native
+      # bookmark sync never conflicts with Floccus.
+      DisableFirefoxAccounts = true;
       OfferToSaveLogins = false;
       PasswordManagerEnabled = false; # Bitwarden handles credentials
       AutofillCreditCardEnabled = false;
@@ -125,6 +129,16 @@ in
         "{2f67aecb-5dac-4f76-9378-0ac4f2bedc9c}" = amoExtension "noptcha" {
           default_area = "menupanel";
           private_browsing = true;
+        };
+
+        # Floccus — decoupled bookmark sync (Linkwarden backend on strutserver)
+        "floccus@marcelklehr.de" = amoExtension "floccus" {
+          default_area = "menupanel";
+        };
+
+        # Linkwarden — clip & archive webpages into Linkwarden
+        "jordanlinkwarden@gmail.com" = amoExtension "linkwarden" {
+          default_area = "navbar";
         };
       };
     };
