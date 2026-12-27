@@ -588,10 +588,29 @@ in
 
   # ── Global agent rules, hooks & skills (single source of truth fanned out per CLI) ──
   home.file.".gemini/config/AGENTS.md".source = ../configs/agents/AGENTS.md;
-  home.file.".gemini/config/hooks.json".source = ../configs/agents/hooks.json;
   home.file.".gemini/GEMINI.md".source = ../configs/agents/AGENTS.md;
   home.file.".claude/CLAUDE.md".source = ../configs/agents/AGENTS.md;
   home.file.".agents/AGENTS.md".source = ../configs/agents/AGENTS.md;
+
+  # cmux rewrites ~/.gemini/config/hooks.json in place to inject its own hooks,
+  # which replaces a Home Manager symlink and causes `.bak` clobber failures on
+  # subsequent activations. Merge our top-level keys into a writable file instead
+  # so declarative updates apply cleanly while preserving cmux's entries.
+  home.activation.mergeGeminiHooks = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if [[ -z "''${DRY_RUN:-}" ]]; then
+      target="$HOME/.gemini/config/hooks.json"
+      managed="${../configs/agents/hooks.json}"
+      mkdir -p "$(dirname "$target")"
+      tmp=$(mktemp "$target.XXXXXX")
+      if [[ -f "$target" ]] && ${pkgs.jq}/bin/jq -e 'type == "object"' "$target" >/dev/null 2>&1; then
+        ${pkgs.jq}/bin/jq -s '.[0] + .[1]' "$target" "$managed" > "$tmp"
+      else
+        cp "$managed" "$tmp"
+      fi
+      chmod 0644 "$tmp"
+      mv -f "$tmp" "$target"
+    fi
+  '';
 
   home.file.".gemini/config/skills" = {
     source = ../configs/agents/skills;
