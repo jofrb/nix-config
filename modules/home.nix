@@ -9,6 +9,10 @@ let
   githubPubKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK+XphwAOB6mINzUM2AX7Zir9dxNAmFz5bW42vyyiIlw";
 in
 {
+  imports = [
+    ./home/zen.nix
+  ];
+
   home.stateVersion = "25.05";
   home.username = "froeb";
   home.homeDirectory = "/Users/froeb";

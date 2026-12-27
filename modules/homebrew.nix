@@ -31,6 +31,7 @@ _:
       "chatgpt"
       "yubico-authenticator"
       "tor-browser"
+      "zen"
     ];
 
     brews = [
