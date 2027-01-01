@@ -35,7 +35,7 @@ to both `base` and `Netlight` profiles; Google Chrome is left untouched):
 
 - **Homebrew cask:** `zen` (`modules/homebrew.nix`)
 - **Enterprise policies:** `targets.darwin.defaults."app.zen-browser.zen"` (`modules/home/zen.nix`)
-  - Force-installs **Floccus** (`floccus@marcelklehr.de`) and **Linkwarden** (`jordanlinkwarden@gmail.com`)
+  - Force-installs **Floccus** (`floccus@handmadeideas.org`) and **Linkwarden** (`jordanlinkwarden@gmail.com`)
   - Sets `DisableFirefoxAccounts = true` so native bookmark sync cannot conflict with Floccus
 
 Verify active policies in Zen at `about:policies`.

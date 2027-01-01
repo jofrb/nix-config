@@ -132,7 +132,7 @@ in
         };
 
         # Floccus — decoupled bookmark sync (Linkwarden backend on strutserver)
-        "floccus@marcelklehr.de" = amoExtension "floccus" {
+        "floccus@handmadeideas.org" = amoExtension "floccus" {
           default_area = "menupanel";
         };
 
